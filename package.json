@@ -4,9 +4,11 @@
   "description": "A prettier plugin to format single-line block statements like objects",
   "type": "module",
   "module": "index.js",
+  "main": "index.js",
   "exports": {
     ".": {
-      "import": "./index.js"
+      "import": "./index.js",
+      "default": "./index.js"
     }
   },
   "scripts": {},
