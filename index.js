@@ -1,6 +1,6 @@
 import { doc } from 'prettier';
 import estreePlugin from 'prettier/plugins/estree';
-/** @import {SupportLanguage, Printer, AstPath, ParserOptions, Doc} from 'prettier' */
+/** @import {SupportLanguage, Printer, AstPath, ParserOptions, Doc, Plugin} from 'prettier' */
 /** @import * as t from 'estree' */
 
 const { builders } = doc;
@@ -17,7 +17,7 @@ const estree = /**
  * } & typeof estreePlugin}
  */ (estreePlugin);
 
-const prettierPrinter = estree.printers.estree;
+const basePrinter = estree.printers.estree;
 
 // if these change then git will tell us we fucked up (:
 class A {
@@ -55,6 +55,10 @@ function doesBlockHaveDirectives(/** @type {BlockLike} */ node) {
 	);
 }
 
+function doesBlockHaveMultipleStatements(/** @type {BlockLike} */ node) {
+	return node.body.length > 1;
+}
+
 function isBlockRiskyToInline(/** @type {BlockLike} */ node) {
 	return doesBlockHaveDirectives(node) || doesBlockHaveComments(node);
 }
@@ -69,13 +73,15 @@ function printBlockLike(
 	/** @type {AstPath<BlockLike>} */ path,
 	/** @type {ParserOptions} */ options,
 	/** @type {Print} */ print,
+	/** @type {unknown} */ args,
 ) {
 	const { node } = path;
 
 	/** Fallback to the default printer */
-	const pass = () => prettierPrinter.print(path, options, print);
+	const pass = () => basePrinter.print(path, options, print, args);
 
 	if (
+		doesBlockHaveMultipleStatements(node) ||
 		isBlockBraceFollowedByLineBreak(node, options) ||
 		isBlockRiskyToInline(node)
 	)
@@ -98,27 +104,28 @@ function printBlockLike(
 	]);
 }
 
-export default {
+export default /** @type {const} @satisfies {Plugin<t.Node>} */ ({
 	printers: {
 		// override the built-in `estree` printer that JS/TS uses.
-		estree: /** @satisfies {Printer<t.Node>} */ ({
-			...prettierPrinter,
-			print(path, options, print) {
+		estree: {
+			...basePrinter,
+			print(path, options, print, args) {
 				/** Fallback to the default printer */
-				const pass = () => prettierPrinter.print(path, options, print);
+				const pass = () =>
+					basePrinter.print(path, options, print, args);
 
 				const { node } = path;
 				if (!node) return pass();
 
 				if (isPathBlockLike(path))
 					try {
-						return printBlockLike(path, options, print);
+						return printBlockLike(path, options, print, args);
 					} catch {
 						return pass();
 					}
 
 				return pass();
 			},
-		}),
+		},
 	},
-};
+});
